@@ -1130,6 +1130,143 @@ class pbx_probe():
             data           = data.reindex(sorted(data.columns), axis = 1)
             data['author'] = data['author'].apply(lambda x: x.replace(';', ' and ') if isinstance(x, str) else x)
             doc           = data.shape[0]
+        elif (db == 'wos' and file_extension == '.csv'):
+            # WoS CSV/TSV (WoS는 utf-16 + 탭 구분으로 나오는 경우가 흔함)
+            try:
+                data = pd.read_csv(bib, encoding = 'utf8', dtype = str)
+            except UnicodeDecodeError:
+                data = pd.read_csv(bib, encoding = 'cp1252', dtype = str)
+            data.columns = data.columns.str.lower().str.strip()
+
+            # 너가 준 헤더 라인 기준 매핑
+            rename_map = {
+                'article title': 'title',
+                'source title': 'journal',                        # 장기명
+                'journal abbreviation': 'abbrev_source_title',    # 약칭
+                'journal iso abbreviation': 'abbrev_source_title',
+                'publication year': 'year',
+                'publication date': 'da',
+                'document type': 'document_type',
+                'authors': 'author',
+                'author full names': 'full_author',
+                'author keywords': 'author_keywords',
+                'keywords plus': 'keywords',
+                'abstract': 'abstract',
+                'addresses': 'affiliation_',
+                'affiliations': 'affiliations',
+                'reprint addresses': 'correspondence_address1',
+                'email addresses': 'correspondence_address',
+                'cited references': 'references',
+                'issn': 'issn',
+                'eissn': 'eissn',
+                'isbn': 'isbn',
+                'doi': 'doi',
+                'publisher': 'publisher',
+                'start page': 'pages',
+                'end page': 'pages',
+                'article number': 'art_number',
+                'pubmed id': 'pubmed_id',
+                'ut (unique wos id)': 'url',
+            }
+            for k, v in rename_map.items():
+                if k in data.columns and v not in data.columns:
+                    data.rename(columns={k: v}, inplace=True)
+
+            # 필수 컬럼 보강 (기존 sanity_check 재사용)
+            sanity_check = ['abbrev_source_title', 'abstract', 'address', 'affiliation', 'art_number',
+                            'author', 'author_keywords', 'chemicals_cas', 'coden',
+                            'correspondence_address1', 'document_type', 'doi', 'editor', 'funding_details',
+                            'funding_text\xa01', 'funding_text\xa02', 'funding_text\xa03', 'isbn', 'issn',
+                            'journal', 'keywords', 'language', 'note', 'number', 'page_count', 'pages',
+                            'publisher', 'pubmed_id', 'references', 'source', 'sponsors', 'title',
+                            'tradenames', 'url', 'volume', 'year']
+            for col in sanity_check:
+                if col not in data.columns:
+                    data[col] = 'UNKNOWN'
+
+            # 저자 구분자 통일
+            data['author'] = data['author'].apply(lambda x: x.replace(';', ' and ') if isinstance(x, str) else x)
+
+            # 약칭이 비면 journal로 대체
+            if (data['abbrev_source_title'] == 'UNKNOWN').all():
+                data['abbrev_source_title'] = data['journal']
+
+            # eISSN으로 보강(옵션)
+            if 'eissn' in data.columns and (data['issn'] == 'UNKNOWN').all():
+                data['issn'] = data['eissn']
+
+            data['source'] = 'WoS'
+            data = data.reindex(sorted(data.columns), axis=1)
+            doc = data.shape[0]
+
+        elif (db == 'wos' and file_extension == '.xls'):
+            # WoS 엑셀 (XLS/XLSX) → DataFrame
+            try:
+                if file_extension == '.xls':
+                    data = pd.read_excel(bib, dtype=str, engine='xlrd')       # xlrd 필요
+                else:
+                    data = pd.read_excel(bib, dtype=str, engine='openpyxl')   # openpyxl 필요
+            except Exception:
+                # 엔진 미설치/포맷 문제 시 기본 엔진으로 재시도
+                data = pd.read_excel(bib, dtype=str)
+
+            # 엑셀도 보통 컬럼명은 CSV와 동일하므로 동일 처리
+            data.columns = data.columns.str.lower().str.strip()
+
+            rename_map = {
+                'article title': 'title',
+                'source title': 'journal',
+                'journal abbreviation': 'abbrev_source_title',
+                'journal iso abbreviation': 'abbrev_source_title',
+                'publication year': 'year',
+                'publication date': 'da',
+                'document type': 'document_type',
+                'authors': 'author',
+                'author full names': 'full_author',
+                'author keywords': 'author_keywords',
+                'keywords plus': 'keywords',
+                'abstract': 'abstract',
+                'addresses': 'affiliation_',
+                'affiliations': 'affiliations',
+                'reprint addresses': 'correspondence_address1',
+                'email addresses': 'correspondence_address',
+                'cited references': 'references',
+                'issn': 'issn',
+                'eissn': 'eissn',
+                'isbn': 'isbn',
+                'doi': 'doi',
+                'publisher': 'publisher',
+                'start page': 'pages',
+                'end page': 'pages',
+                'article number': 'art_number',
+                'pubmed id': 'pubmed_id',
+                'ut (unique wos id)': 'url',
+            }
+            for k, v in rename_map.items():
+                if k in data.columns and v not in data.columns:
+                    data.rename(columns={k: v}, inplace=True)
+
+            sanity_check = ['abbrev_source_title', 'abstract', 'address', 'affiliation', 'art_number',
+                            'author', 'author_keywords', 'chemicals_cas', 'coden',
+                            'correspondence_address1', 'document_type', 'doi', 'editor', 'funding_details',
+                            'funding_text\xa01', 'funding_text\xa02', 'funding_text\xa03', 'isbn', 'issn',
+                            'journal', 'keywords', 'language', 'note', 'number', 'page_count', 'pages',
+                            'publisher', 'pubmed_id', 'references', 'source', 'sponsors', 'title',
+                            'tradenames', 'url', 'volume', 'year']
+            for col in sanity_check:
+                if col not in data.columns:
+                    data[col] = 'UNKNOWN'
+
+            data['author'] = data['author'].apply(lambda x: x.replace(';', ' and ') if isinstance(x, str) else x)
+            if (data['abbrev_source_title'] == 'UNKNOWN').all():
+                data['abbrev_source_title'] = data['journal']
+            if 'eissn' in data.columns and (data['issn'] == 'UNKNOWN').all():
+                data['issn'] = data['eissn']
+
+            data['source'] = 'WoS'
+            data = data.reindex(sorted(data.columns), axis=1)
+            doc = data.shape[0]
+
         else:
             f_file  = open(bib, 'r', encoding = 'utf8')
             f_lines = f_file.read()
